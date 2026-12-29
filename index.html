@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>THE LAST NIGHT - MISTY FOREST</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050907;color:white;font-family:Arial,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+#top{display:flex;justify-content:space-between;padding:16px;font-size:12px;text-shadow:0 2px 5px black}
+.panel{background:#07130dcc;border:1px solid #71847755;border-radius:9px;padding:10px}
+#objective{position:absolute;top:65px;left:50%;transform:translateX(-50%);text-align:center;width:85%;font-size:12px;color:#d3dfd2}
+#message{position:absolute;top:30%;width:100%;text-align:center;font-size:19px;text-shadow:0 2px 8px black;color:#e8f4e7}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;color:#d6e1d4aa}
+#controls{position:absolute;bottom:20px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 20px;pointer-events:auto}
+#joy{width:120px;height:120px;border-radius:50%;border:2px solid #b7c9b355;background:#14241c99;position:relative;touch-action:none}
+#stick{width:44px;height:44px;border-radius:50%;background:#a7c5adbb;position:absolute;left:36px;top:36px}
+.buttons{display:flex;flex-direction:column;gap:10px;align-items:end}
+button{background:#172c21dd;color:white;border:1px solid #9eb4a055;border-radius:12px;padding:13px 17px;font-weight:bold;font-size:12px;touch-action:none}
+button:active{background:#476a4c}
+#start{position:fixed;inset:0;background:linear-gradient(#06100bcc,#020604ee);display:flex;align-items:center;justify-content:center;text-align:center;padding:25px}
+#start .box{max-width:390px}
+h1{font-size:32px;letter-spacing:3px;color:#d4e7d2}
+small{color:#b2c2b1;line-height:1.7}
+#start button{margin-top:25px;background:#456b4a;padding:16px 30px;font-size:15px}
+#battery{width:100px;height:6px;background:#334238;border-radius:10px;overflow:hidden;margin-top:5px}
+#charge{height:100%;width:100%;background:#a6d39d}
+#end{display:none;position:fixed;inset:0;background:#020605ee;align-items:center;justify-content:center;text-align:center;padding:25px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="top">
+  <div class="panel">MISTY FOREST<br><span id="keys">KUNCI: 0 / 3</span></div>
+  <div class="panel">SENTER <div id="battery"><div id="charge"></div></div><span id="battext">100%</span></div>
+ </div>
+ <div id="objective">TEMUKAN 3 POTONGAN KUNCI</div>
+ <div id="message"></div>
+ <div id="cross">+</div>
+ <div id="controls">
+  <div id="joy"><div id="stick"></div></div>
+  <div class="buttons">
+   <button id="run">LARI</button>
+   <button id="light">SENTER: ON</button>
+   <button id="use">INTERAKSI</button>
+  </div>
+ </div>
+</div>
+<div id="start">
+ <div class="box">
+  <h1>THE LAST NIGHT</h1>
+  <h3 style="color:#92aa91;letter-spacing:4px">MISTY FOREST</h3>
+  <p>HUTAN INI TIDAK PERNAH MELEPASKAN SIAPA PUN.</p>
+  <small>
+   Kamu tersesat di hutan berkabut.<br>
+   Temukan tiga potongan kunci.<br>
+   Hidupkan generator dan cari jalan keluar.<br><br>
+   Gunakan joystick untuk bergerak.<br>
+   Geser layar kanan untuk melihat sekitar.
+  </small>
+  <br>
+  <button id="play">MULAI PERMAINAN</button>
+ </div>
+</div>
+<div id="end">
+ <div>
+  <h1 id="endingTitle">GAME OVER</h1>
+  <p id="endingText">Hutan telah menelanmu.</p>
+  <button onclick="location.reload()">MAIN LAGI</button>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+let W,H;
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}
+resize();addEventListener('resize',resize);
+
+const map=[
+"1111111111111111",
+"1000000000000001",
+"1011010011011001",
+"1000010000000001",
+"1110011010110101",
+"1000000000100001",
+"1011011100101101",
+"1000000000000001",
+"1011100111011001",
+"1000000000000001",
+"1011011011010101",
+"1000000000000001",
+"1010110111011001",
+"1000000000000001",
+"1000000000000001",
+"1111111111111111"
+];
+const trees=[
+{x:3.5,y:1.8},{x:7.5,y:2.5},{x:12.5,y:2.5},
+{x:2.5,y:5.5},{x:6.5,y:5.5},{x:10.5,y:5.5},
+{x:13.5,y:7.5},{x:3.5,y:9.5},{x:8.5,y:9.5},
+{x:12.5,y:11.5},{x:5.5,y:13.5},{x:10.5,y:13.5}
+];
+let player={x:1.8,y:1.8,a:0.2};
+let monster={x:13.2,y:13.1,active:false};
+let keys=[
+{x:5.5,y:3.5,got:false},
+{x:11.5,y:7.5,got:false},
+{x:7.5,y:12.5,got:false}
+];
+let generator={x:13.5,y:1.5,active:false};
+let exit={x:1.5,y:14.2};
+let battery=100,flash=true,running=false,playing=false;
+let joyX=0,joyY=0,drag=false,lastX=0;
+let messageTimer=0,gameTime=0;
+const FOV=Math.PI/2.8;
+const depth=18;
+
+function wall(x,y){
+ let ix=Math.floor(x),iy=Math.floor(y);
+ return !map[iy]||map[iy][ix]!=="0";
+}
+function blocked(x,y){
+ if(wall(x,y))return true;
+ return trees.some(t=>Math.hypot(x-t.x,y-t.y)<.25);
+}
+function say(s){
+ document.getElementById('message').textContent=s;
+ messageTimer=2.5;
+}
+function move(dx,dy){
+ let nx=player.x+dx,ny=player.y+dy;
+ if(!blocked(nx,player.y))player.x=nx;
+ if(!blocked(player.x,ny))player.y=ny;
+}
+function ray(angle){
+ let d=0.025;
+ while(d<depth){
+  let x=player.x+Math.cos(angle)*d;
+  let y=player.y+Math.sin(angle)*d;
+  if(wall(x,y))return {d,x,y};
+  d+=0.025;
+ }
+ return {d:depth,x:0,y:0};
+}
+function render(){
+ ctx.fillStyle='#101b19';ctx.fillRect(0,0,W,H);
+ let horizon=H*.49;
+ let sky=ctx.createLinearGradient(0,0,0,horizon);
+ sky.addColorStop(0,'#030908');sky.addColorStop(1,'#283a32');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon);
+ let floor=ctx.createLinearGradient(0,horizon,0,H);
+ floor.addColorStop(0,'#26352a');floor.addColorStop(1,'#050806');
+ ctx.fillStyle=floor;ctx.fillRect(0,horizon,W,H-horizon);
+ let columns=Math.ceil(W/3);
+ let zbuffer=[];
+ for(let i=0;i<columns;i++){
+  let angle=player.a-FOV/2+(i/columns)*FOV;
+  let hit=ray(angle);
+  let d=hit.d*Math.cos(angle-player.a);
+  zbuffer[i]=d;
+  let wallH=Math.min(H*1.5,H/(d*.8));
+  let shade=Math.max(0,1-d/11);
+  let fog=Math.min(1,d/14);
+  let side=Math.abs(Math.sin(angle*3))*.12;
+  let color=Math.floor(35+shade*48-side*22);
+  ctx.fillStyle=`rgb(${Math.floor(color*.65)},${Math.floor(color*1.1)},${Math.floor(color*.76)})`;
+  ctx.fillRect(i*3,horizon-wallH/2,4,wallH);
+  ctx.fillStyle=`rgba(2,10,8,${fog*.72})`;
+  ctx.fillRect(i*3,horizon-wallH/2,4,wallH);
+ }
+ // Render trees and objects as distant silhouettes
+ let objects=trees.map(t=>({...t,type:'tree'}))
+ .concat(keys.filter(k=>!k.got).map(k=>({...k,type:'key'})))
+ .concat([{...generator,type:'generator'}])
+ .concat([{...monster,type:'monster'}]);
+ objects.sort((a,b)=>Math.hypot(b.x-player.x,b.y-player.y)-Math.hypot(a.x-player.x,a.y-player.y));
+ for(let o of objects){
+  let dx=o.x-player.x,dy=o.y-player.y;
+  let dist=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-player.a;
+  while(angle>Math.PI)angle-=Math.PI*2;
+  while(angle< -Math.PI)angle+=Math.PI*2;
+  if(Math.abs(angle)>FOV*.7||dist>.9===false)continue;
+  let sx=W/2+(angle/FOV)*W;
+  let size=H/(dist*.85);
+  let col=Math.floor((sx/W)*columns);
+  if(zbuffer[Math.max(0,Math.min(columns-1,col))]<dist-.2)continue;
+  let fog=Math.max(0,1-dist/13);
+  ctx.save();ctx.globalAlpha=Math.max(.13,fog);
+  if(o.type==='tree'){
+   ctx.fillStyle='#101d15';
+   ctx.fillRect(sx-size*.07,horizon-size*.48,size*.14,size*.8);
+   ctx.fillStyle='#14291b';
+   ctx.beginPath();ctx.moveTo(sx,horizon-size*1.0);
+   ctx.lineTo(sx-size*.45,horizon-size*.05);
+   ctx.lineTo(sx+size*.45,horizon-size*.05);
+   ctx.fill();
+   ctx.beginPath();ctx.moveTo(sx,horizon-size*.75);
+   ctx.lineTo(sx-size*.38,horizon+size*.12);
+   ctx.lineTo(sx+size*.38,horizon+size*.12);
+   ctx.fill();
+  }else if(o.type==='key'){
+   ctx.fillStyle='#d8c36d';
+   ctx.beginPath();ctx.arc(sx,horizon,Math.max(3,size*.06),0,Math.PI*2);ctx.fill();
+  }else if(o.type==='generator'){
+   ctx.fillStyle=generator.active?'#518b55':'#4b4b40';
+   ctx.fillRect(sx-size*.18,horizon-size*.35,size*.36,size*.45);
+   ctx.fillStyle='#b9b7a0';ctx.fillRect(sx-size*.1,horizon-size*.25,size*.2,size*.05);
+  }else if(o.type==='monster'&&monster.active){
+   ctx.fillStyle='#090606';
+   ctx.fillRect(sx-size*.17,horizon-size*.65,size*.34,size*.75);
+   ctx.fillStyle='#d92d22';
+   ctx.fillRect(sx-size*.1,horizon-size*.53,size*.06,size*.04);
+   ctx.fillRect(sx+size*.04,horizon-size*.53,size*.06,size*.04);
+  }
+  ctx.restore();
+ }
+ // Flashlight cone
+ if(flash){
+  let glow=ctx.createRadialGradient(W/2,horizon,10,W/2,horizon,H*.7);
+  glow.addColorStop(0,'rgba(205,220,175,.13)');
+  glow.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+ }
+ // Fog overlay
+ let fog=ctx.createLinearGradient(0,horizon*.2,0,H);
+ fog.addColorStop(0,'rgba(150,170,155,.08)');
+ fog.addColorStop(1,'rgba(150,170,155,.0)');
+ ctx.fillStyle=fog;ctx.fillRect(0,0,W,H);
+}
+function interact(){
+ let found=false;
+ for(let k of keys){
+  if(!k.got&&Math.hypot(k.x-player.x,k.y-player.y)<1.25){
+   k.got=true;found=true;
+   say('KAMU MENEMUKAN POTONGAN KUNCI!');
+  }
+ }
+ if(Math.hypot(generator.x-player.x,generator.y-player.y)<1.5){
+  if(keys.every(k=>k.got)){
+   generator.active=true;monster.active=true;
+   say('GENERATOR AKTIF! SESUATU TERBANGUN...');
+  }else say('GENERATOR TERKUNCI. CARI 3 KUNCI!');
+  found=true;
+ }
+ if(Math.hypot(exit.x-player.x,exit.y-player.y)<1.5){
+  if(generator.active){
+   finish(true);return;
+  }else say('JALAN KELUAR BELUM TERBUKA!');
+  found=true;
+ }
+ if(!found)say('TIDAK ADA YANG BISA DIGUNAKAN.');
+}
+function finish(win){
+ playing=false;
+ document.getElementById('end').style.display='flex';
+ document.getElementById('endingTitle').textContent=win?'KAMU SELAMAT':'GAME OVER';
+ document.getElementById('endingText').textContent=win?'Kamu berhasil keluar dari hutan berkabut.':'Makhluk hutan telah menangkapmu.';
+}
+let last=performance.now();
+function loop(now){
+ let dt=Math.min(.05,(now-last)/1000);last=now;
+ if(playing){
+  gameTime+=dt;
+  let speed=running?2.6:1.5;
+  let forward=-joyY*speed*dt;
+  let sideways=joyX*speed*dt;
+  move(Math.cos(player.a)*forward-Math.sin(player.a)*sideways,
+       Math.sin(player.a)*forward+Math.cos(player.a)*sideways);
+  if(flash){battery=Math.max(0,battery-dt*.9);if(battery<=0)flash=false;}
+  if(monster.active){
+   let dx=player.x-monster.x,dy=player.y-monster.y;
+   let d=Math.hypot(dx,dy);
+   if(d>0.3){
+    let step=1.05*dt;
+    let nx=monster.x+dx/d*step,ny=monster.y+dy/d*step;
+    if(!wall(nx,monster.y))monster.x=nx;
+    if(!wall(monster.x,ny))monster.y=ny;
+   }
+   if(d<.7)finish(false);
+  }
+  if(messageTimer>0){messageTimer-=dt;if(messageTimer<=0)document.getElementById('message').textContent='';}
+  document.getElementById('keys').textContent='KUNCI: '+keys.filter(k=>k.got).length+' / 3';
+  document.getElementById('charge').style.width=battery+'%';
+  document.getElementById('battext').textContent=Math.floor(battery)+'%';
+  document.getElementById('objective').textContent=generator.active?'CARI PINTU KELUAR':'TEMUKAN 3 KUNCI DAN AKTIFKAN GENERATOR';
+ }
+ render();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+document.getElementById('play').onclick=()=>{
+ playing=true;document.getElementById('start').style.display='none';
+ say('TEMUKAN TIGA POTONGAN KUNCI...');
+};
+document.getElementById('use').onclick=interact;
+document.getElementById('light').onclick=()=>{
+ if(battery>0){flash=!flash;document.getElementById('light').textContent='SENTER: '+(flash?'ON':'OFF');}
+ else say('BATERAI SENTER HABIS!');
+};
+document.getElementById('run').onpointerdown=()=>running=true;
+document.getElementById('run').onpointerup=()=>running=false;
+document.getElementById('run').onpointerleave=()=>running=false;
+const joy=document.getElementById('joy'),stick=document.getElementById('stick');
+function joyMove(e){
+ let r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy;
+ let len=Math.hypot(dx,dy),max=40;
+ if(len>max){dx=dx/len*max;dy=dy/len*max;}
+ joyX=dx/max;joyY=dy/max;
+ stick.style.left=(36+dx)+'px';stick.style.top=(36+dy)+'px';
+}
+joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joyMove(e)};
+joy.onpointermove=e=>{if(e.buttons)joyMove(e)};
+function resetJoy(){joyX=0;joyY=0;stick.style.left='36px';stick.style.top='36px'}
+joy.onpointerup=resetJoy;joy.onpointercancel=resetJoy;
+canvas.addEventListener('pointerdown',e=>{
+ if(e.clientX>W*.4){drag=true;lastX=e.clientX;}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(drag){let dx=e.clientX-lastX;player.a+=dx*.006;lastX=e.clientX;}
+});
+canvas.addEventListener('pointerup',()=>drag=false);
+canvas.addEventListener('pointercancel',()=>drag=false);
+})();
+</script>
+</body>
+</html>
